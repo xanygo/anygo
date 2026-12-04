@@ -229,16 +229,16 @@ func (c *Config) Parser(idc string) (Service, error) {
 	return impl, nil
 }
 
-func ParserConfigFile(path string) (*Config, error) {
+func ParserConfigFile(filename string) (*Config, error) {
+	return parserConfigFile(xcfg.Default(), filename)
+}
+
+func parserConfigFile(cf *xcfg.Configure, filename string) (*Config, error) {
 	cfg := &Config{}
-	if err := xcfg.Parse(path, cfg); err != nil {
+	if err := cf.Parse(filename, cfg); err != nil {
 		return nil, err
 	}
-	data := map[string]any{}
-	if err := xcfg.Parse(path, &data); err != nil {
-		return nil, err
-	}
-	baseName := filepath.Base(path)
+	baseName := filepath.Base(filename)
 	pureName := strings.TrimSuffix(baseName, filepath.Ext(baseName))
 	if pureName != cfg.Name {
 		return nil, fmt.Errorf("service Name expected %q, got %q", pureName, cfg.Name)

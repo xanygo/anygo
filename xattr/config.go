@@ -9,9 +9,12 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 
 	"github.com/xanygo/anygo/xenc"
+	"github.com/xanygo/anygo/xenc/xcodec"
+	"github.com/xanygo/anygo/xerror"
 )
 
 // FileConfig 应用的主配置文件，一般是 conf/app.yml 或 conf/app.json
@@ -86,6 +89,38 @@ func (c FileConfig) GetOther(name string) (value any, ok bool) {
 	return value, ok
 }
 
+func (c FileConfig) GetOtherAs[T any](key string) (result T, err error) {
+	val, ok := c.GetOther(key)
+	if !ok {
+		return result, fmt.Errorf("key=%q,%w", key, xerror.NotFound)
+	}
+	return otherAs[T](key, val)
+}
+
+func otherAs[T any](key string, val any) (result T, err error) {
+	var ok bool
+	if result, ok = val.(T); ok {
+		return result, nil
+	}
+
+	dst := reflect.TypeOf(result)
+	src := reflect.TypeOf(val)
+
+	if src == nil || dst == nil {
+		return result, fmt.Errorf("key=%q, src and dst are nil type", key)
+	}
+
+	if src.ConvertibleTo(dst) {
+		v := reflect.ValueOf(val).Convert(dst)
+		return v.Interface().(T), nil
+	}
+
+	if err = xcodec.Convert(val, &result); err == nil {
+		return result, nil
+	}
+	return result, fmt.Errorf("key=%q, cannot convert %#v to %T", key, val, result)
+}
+
 func (c FileConfig) getAppName() string {
 	if c.AppName != "" {
 		return c.AppName
@@ -106,7 +141,7 @@ func (c FileConfig) getRootDir() string {
 		return c.RootDir
 	}
 	if c.SelfPath == "" {
-		return ""
+		return RootDir()
 	}
 	dir := filepath.Dir(c.SelfPath)
 	// 支持这样的目录结构：
@@ -118,9 +153,14 @@ func (c FileConfig) getRootDir() string {
 	for i := 0; i < 2; i++ {
 		base := filepath.Base(dir)
 		if base == "conf" || strings.HasPrefix(base, "conf_") {
-			return filepath.Dir(dir)
+			dir = filepath.Dir(dir)
+			break
 		}
 		dir = filepath.Dir(dir)
+	}
+	if dir == "." || dir == ".." {
+		// 返回之前的 RootDir
+		return RootDir()
 	}
 	return dir
 }
@@ -216,10 +256,6 @@ func (c FileConfig) realDir(dir string) string {
 }
 
 func ParserFileConfig(path string, parser func(string, any) error) (*FileConfig, error) {
-	path, err := filepath.Abs(path)
-	if err != nil {
-		return nil, err
-	}
 	cfg := &FileConfig{}
 	if err := parser(path, cfg); err != nil {
 		return nil, err

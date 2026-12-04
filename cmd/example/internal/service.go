@@ -23,7 +23,7 @@ func ServiceInit() {
 	xrpc.RegisterIT(l.Interceptor())
 
 	ps := []string{"../service/*.json"}
-	err1 := xservice.LoadDir(context.Background(), ps...)
+	err1 := xservice.LoadLocalDir(context.Background(), ps...)
 	anygo.Must(err1)
 	fmt.Println(" xservice.LoadDir err=", err1)
 	xnet.WithInterceptor(xnet.PrintDialLogIT, xnet.PrintResolverLogIT)

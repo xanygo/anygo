@@ -6,6 +6,8 @@ package xcfg
 
 import (
 	"context"
+	"fmt"
+	"io/fs"
 	"sync/atomic"
 
 	"github.com/xanygo/anygo/xenc"
@@ -35,7 +37,7 @@ func Parse(path string, obj any) error {
 // MustParse 调用 Parse，若返回 err != nil 则 panic
 func MustParse(path string, obj any) {
 	if err := Parse(path, obj); err != nil {
-		panic(err)
+		panic(fmt.Errorf("parser %q: %w", path, err))
 	}
 }
 
@@ -61,6 +63,21 @@ func Exists(path string) bool {
 	return Default().Exists(path)
 }
 
+// Glob 根据文件匹配模式查找文件
+func Glob(pattern string) ([]string, error) {
+	return Default().Glob(pattern)
+}
+
+// GlobAs 根据文件匹配模式查找文件，并将每个匹配文件的路径及解析后的对象传递给回调函数
+//
+//	pattern：文件匹配模式，支持 filepath.Glob 的匹配语法。
+//	callback：每找到一个匹配文件时调用的回调函数。
+//	- fp：匹配文件的路径。
+//	- obj：解析后的文件内容，类型为泛型 T。
+func GlobAs[T any](pattern string, callback func(fp string, obj T) error) error {
+	return Default().GlobAs(pattern, callback)
+}
+
 // WithDecoder 注册一个解析器
 //
 // ext: 文件后缀，如 .json
@@ -82,7 +99,7 @@ func WithHook(hooks ...Hook) error {
 
 // MustWithHook 注册一个辅助类，若失败会 panic
 func MustWithHook(hooks ...Hook) {
-	Default().MusWithHook(hooks...)
+	Default().MustWithHook(hooks...)
 }
 
 // CloneWithContext （全局）返回新的对象,并设置新的 ctx
@@ -93,4 +110,8 @@ func CloneWithContext(ctx context.Context) *Configure {
 // CloneWithHook （全局）返回新的对象,并注册 Hook
 func CloneWithHook(hooks ...Hook) *Configure {
 	return Default().CloneWithHook(hooks...)
+}
+
+func CloneWithFS(fsys fs.FS) *Configure {
+	return Default().CloneWithFS(fsys)
 }

@@ -5,13 +5,10 @@
 package xattr
 
 import (
-	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
-	"reflect"
 
-	"github.com/xanygo/anygo/xenc/xcodec"
 	"github.com/xanygo/anygo/xerror"
 )
 
@@ -131,28 +128,9 @@ func GetOther(key any) (any, bool) {
 func GetOtherAs[T any](key any) (result T, err error) {
 	val, ok := GetOther(key)
 	if !ok {
-		return result, xerror.NotFound
+		return result, fmt.Errorf("key=%q, %w", fmt.Sprint(key), xerror.NotFound)
 	}
-	if result, ok = val.(T); ok {
-		return result, nil
-	}
-
-	dst := reflect.TypeOf(result)
-	src := reflect.TypeOf(val)
-
-	if src == nil || dst == nil {
-		return result, errors.New("src and dst are nil type")
-	}
-
-	if src.ConvertibleTo(dst) {
-		v := reflect.ValueOf(val).Convert(dst)
-		return v.Interface().(T), nil
-	}
-
-	if err = xcodec.Convert(val, &result); err == nil {
-		return result, nil
-	}
-	return result, fmt.Errorf("cannot convert %#v to %T", val, result)
+	return otherAs[T](fmt.Sprint(key), val)
 }
 
 // GetOtherDefault 读取 key 的值，若 key 不存在或者类型错误时，会使用默认值

@@ -51,6 +51,9 @@ func XAttrVars(_ context.Context, _ string, content []byte) ([]byte, error) {
 			}
 			val, err = filepath.Rel(wd, val)
 		}
+		if err != nil {
+			err = fmt.Errorf("key=%q, val=%q, %w", rawKey, val, err)
+		}
 		return []byte(val)
 	})
 	if err != nil {

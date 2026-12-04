@@ -21,7 +21,7 @@ func main() {
 	}
 	xrpc.RegisterIT(l.Interceptor())
 
-	xservice.LoadDir(context.Background(), "../service/*")
+	xservice.LoadLocalDir(context.Background(), "../service/*")
 	rc := xredis.NewClient("rds")
 	sr, err := rc.ZAdd(context.Background(), "z1", 1, "f2")
 	fmt.Println("ret=", sr, "err=", err)

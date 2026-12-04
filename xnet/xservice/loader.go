@@ -6,14 +6,15 @@ package xservice
 
 import (
 	"context"
+	"fmt"
 	"io/fs"
-	"os"
 	"path/filepath"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/xanygo/anygo/xattr"
+	"github.com/xanygo/anygo/xcfg"
 	"github.com/xanygo/anygo/xlog"
 	"github.com/xanygo/anygo/xmap"
 	"github.com/xanygo/anygo/xpp"
@@ -21,9 +22,10 @@ import (
 )
 
 type Loader struct {
-	Registry Registry    // 可选，存储管理 Service 的组件，为 nil 时，使用 efaultRegistry()
-	IDC      string      // 可选，当前机房名称，为空时从 xattr.IDC() 取值
-	Logger   xlog.Logger // 可选，打印加载日志，为空时日志会输出到黑洞
+	Registry  Registry        // 可选，存储管理 Service 的组件，为 nil 时，使用 efaultRegistry()
+	IDC       string          // 可选，当前机房名称，为空时从 xattr.IDC() 取值
+	Logger    xlog.Logger     // 可选，打印加载日志，为空时日志会输出到黑洞
+	Configure *xcfg.Configure // 可选，配置文件加载器
 
 	watchFiles *xmap.Sync[string, fs.FileInfo]
 	once       sync.Once
@@ -53,14 +55,39 @@ func (l *Loader) getRegistry() Registry {
 	return l.Registry
 }
 
-// LoadDir 加载指定 pattern 的 service 配置，
+func (l *Loader) getConfigure() *xcfg.Configure {
+	if l.Configure == nil {
+		return xcfg.Default()
+	}
+	return l.Configure
+}
+
+// LoadLocalDir 加载本地文件系统的指定 pattern 的 service 配置
+//
 // 比如 xxx/conf/service/*.yml, xxx/conf/service/*.json
-func (l *Loader) LoadDir(ctx context.Context, patterns ...string) error {
+func (l *Loader) LoadLocalDir(ctx context.Context, patterns ...string) error {
 	var files []string
 	for _, pattern := range patterns {
 		matches, err := filepath.Glob(pattern)
 		if err != nil {
 			return err
+		}
+		files = append(files, matches...)
+	}
+	return l.LoadFile(ctx, files...)
+}
+
+// LoadConfDir 加载配置文件目录中的 service 配置
+//
+// pattern 是相对于 xattr.ConfDir() 的所在地址。
+// 比如 service/*.yml, service/*.json
+func (l *Loader) LoadConfDir(ctx context.Context, patterns ...string) error {
+	cf := l.getConfigure()
+	var files []string
+	for _, pattern := range patterns {
+		matches, err := cf.Glob(pattern)
+		if err != nil {
+			return fmt.Errorf("glob(%q): %w", pattern, err)
 		}
 		files = append(files, matches...)
 	}
@@ -85,8 +112,9 @@ func (l *Loader) checkReload(ctx context.Context) error {
 	xlog.AddAttr(ctx, xlog.String("action", "checkReload"))
 
 	lg := l.getLogger()
+	cf := l.getConfigure()
 	l.watchFiles.Range(func(name string, value fs.FileInfo) bool {
-		info, err := os.Stat(name)
+		info, err := cf.Stat(name)
 		if err != nil {
 			lg.Warn(ctx, err.Error(), xlog.String("fileName", name), xlog.Err("error", err))
 			return true
@@ -115,25 +143,24 @@ func (l *Loader) LoadFile(ctx context.Context, filenames ...string) error {
 		lg.Info(ctx, "loaded with no files")
 		return nil
 	}
-
-	parserOne := func(ctx context.Context, name string) error {
+	cf := l.getConfigure()
+	parserOne := func(ctx context.Context, filename string) error {
 		ctx = xlog.ForkContext(ctx)
-		name = filepath.Clean(name)
-		xlog.AddAttr(ctx, xlog.String("fileName", name))
-		baseName := filepath.Base(name)
+		xlog.AddAttr(ctx, xlog.String("fileName", filename))
+		baseName := filepath.Base(filename)
 		if strings.HasPrefix(baseName, "_") || strings.HasPrefix(baseName, ".") {
 			lg.Info(ctx, "ignored")
 			return nil
 		}
-		info, err := os.Stat(name)
+		info, err := cf.Stat(filename)
 		if err != nil {
 			lg.Error(ctx, err.Error())
 			return err
 		}
-		if l.WatchReload >= time.Second && !l.watchFiles.Exists(name) {
-			l.watchFiles.Store(name, info)
+		if l.WatchReload >= time.Second && !l.watchFiles.Exists(filename) {
+			l.watchFiles.Store(filename, info)
 		}
-		ser, err := l.loadOneStart(ctx, name)
+		ser, err := l.loadOneStart(ctx, filename)
 		if err != nil {
 			lg.Error(ctx, err.Error())
 			return err
@@ -156,8 +183,8 @@ func (l *Loader) LoadFile(ctx context.Context, filenames ...string) error {
 	return wg.Wait()
 }
 
-func (l *Loader) loadOneStart(ctx context.Context, name string) (Service, error) {
-	cfg, err := ParserConfigFile(name)
+func (l *Loader) loadOneStart(ctx context.Context, filename string) (Service, error) {
+	cfg, err := parserConfigFile(l.getConfigure(), filename)
 	if err != nil {
 		return nil, err
 	}
@@ -188,9 +215,19 @@ func DefaultLoader() *Loader {
 	return defaultLoader.Load()
 }
 
-// LoadDir 加载 service 配置文件到 DefaultRegistry
-func LoadDir(ctx context.Context, patterns ...string) error {
-	return DefaultLoader().LoadDir(ctx, patterns...)
+// LoadLocalDir 加载本地文件系统的 service 配置文件到 DefaultRegistry
+//
+// 比如 xxx/conf/service/*.yml, xxx/conf/service/*.json
+func LoadLocalDir(ctx context.Context, patterns ...string) error {
+	return DefaultLoader().LoadLocalDir(ctx, patterns...)
+}
+
+// LoadConfDir 加载配置文件目录中的 service 配置文件到 DefaultRegistry
+//
+// pattern 是相对于 xattr.ConfDir() 的所在地址。
+// 比如 service/*.yml, service/*.json
+func LoadConfDir(ctx context.Context, patterns ...string) error {
+	return DefaultLoader().LoadConfDir(ctx, patterns...)
 }
 
 func LoadFile(ctx context.Context, filenames ...string) error {
