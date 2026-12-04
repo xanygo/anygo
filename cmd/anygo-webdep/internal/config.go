@@ -102,12 +102,7 @@ func (sc SourceConfig) download(dir string) error {
 func (sc SourceConfig) downloadFromCDN(dir string) error {
 	for _, item := range sc.Files {
 		fileDir := filepath.Join(dir, assetDirName, sc.Name)
-
-		log.Println("start download", item.URL)
-		start := time.Now()
-		tmpPath, err := download(context.Background(), item.URL, item.integrityToHash())
-		cost := time.Since(start)
-		log.Println("download", item.URL, "used=", cost.String(), "err=", err)
+		tmpPath, err := item.downloadAndValidate()
 		if err != nil {
 			return err
 		}
@@ -125,6 +120,31 @@ type FileConfig struct {
 	URL         string `yaml:"url"`
 	ArchivePath string `yaml:"archive_path"` // 可选，在 zip 中的文件路径，在有 Archive 时必填
 	Integrity   string `yaml:"integrity"`    // 该 url 对应的 sri 值
+}
+
+func (f FileConfig) downloadAndValidate() (string, error) {
+	log.Println("start download", f.URL)
+	start := time.Now()
+	tmpPath, err := download(context.Background(), f.URL, f.integrityToHash())
+	cost := time.Since(start)
+	log.Println("download", f.URL, "used=", cost.String(), "err=", err)
+	if err != nil {
+		return "", err
+	}
+	if f.Integrity == "" {
+		return tmpPath, nil
+	}
+	bf, err := os.ReadFile(tmpPath)
+	if err != nil {
+		return "", err
+	}
+	want := integrityValue(bf)
+	if want != f.Integrity {
+		os.Remove(tmpPath)
+		return "", fmt.Errorf("%q has invalid Integrity %q", f.URL, f.Integrity)
+	}
+	log.Println("validate", f.URL, "Integrity=", f.Integrity, "success")
+	return tmpPath, nil
 }
 
 func (f FileConfig) integrityToHash() string {

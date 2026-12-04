@@ -1,6 +1,8 @@
 package internal
 
 import (
+	"crypto/sha512"
+	"encoding/base64"
 	"flag"
 	"fmt"
 	"go/format"
@@ -118,6 +120,17 @@ func (bd builder) writeAssetFn(b *strings.Builder) error {
 }
 
 func (bd builder) buildCDN() error {
+	for _, item := range bd.cfg.Sources {
+		for _, f := range item.Files {
+			if f.Integrity != "" {
+				_, err := f.downloadAndValidate()
+				if err != nil {
+					return err
+				}
+			}
+		}
+	}
+
 	var sb strings.Builder
 	sb.WriteString(genCodeHeader)
 	sb.WriteString("\n\npackage ")
@@ -301,4 +314,9 @@ func safeRelativeSlashPath(value string) bool {
 	}
 	clean := path.Clean(value)
 	return clean != "." && clean != ".." && !strings.HasPrefix(clean, "../")
+}
+
+func integrityValue(bf []byte) string {
+	h := sha512.Sum384(bf)
+	return "sha384-" + base64.StdEncoding.EncodeToString(h[:])
 }
