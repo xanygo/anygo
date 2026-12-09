@@ -8,10 +8,13 @@ import (
 	"sync"
 )
 
+// Cached 使用 map 存储的，并发安全的缓存。
+// 适用于 key有限，而且是可枚举的情况，缓存总是有效。
 type Cached[K comparable, v any] struct {
 	db  map[K]v
 	mux sync.Mutex
 
+	// New 必填，生成新值的方法
 	New func(key K) v
 }
 
@@ -22,7 +25,7 @@ func (c *Cached[K, V]) Get(key K) V {
 		c.db = make(map[K]V, 10)
 	}
 	v, ok := c.db[key]
-	if !ok {
+	if ok {
 		return v
 	}
 	nv := c.New(key)
@@ -31,6 +34,9 @@ func (c *Cached[K, V]) Get(key K) V {
 }
 
 func (c *Cached[K, V]) Delete(keys ...K) {
+	if len(keys) == 0 {
+		return
+	}
 	c.mux.Lock()
 	defer c.mux.Unlock()
 	if len(c.db) == 0 {
