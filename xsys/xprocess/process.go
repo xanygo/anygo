@@ -8,13 +8,29 @@ import (
 var ErrUnsupported = errors.New("process: feature not supported")
 
 type Option struct {
-	// HideWindow 在 Windows 下隐藏子进程窗口。
+	// HideWindow 控制是否隐藏子进程的控制台窗口。
+	//
+	// Windows：使用 HideWindow 隐藏控制台窗口。
+	// Linux、macOS：忽略此选项
 	HideWindow bool
 
-	// KillWithParent 父进程退出时终止子进程。
+	// KillWithParent 表示父进程退出时，自动终止子进程。
+	//
+	// Windows：通过 Job Object 和 JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE 实现。
+	// Linux：通过 Pdeathsig 设置 SIGKILL，仅作用于直接子进程。
+	// macOS：不支持，等同于设置 NewProcessGroup=true
+	//
+	// 注意：
+	//   - 不同操作系统的实现机制和保证程度有所不同。
+	//   - 此选项不保证自动终止子进程创建的所有后代进程。
 	KillWithParent bool
 
-	// NewProcessGroup 创建独立进程组。
+	// NewProcessGroup 表示是否将子进程创建到独立的进程组中。
+	//
+	// Windows：使用 CREATE_NEW_PROCESS_GROUP。
+	// Linux、macOS：使用 Setpgid。
+	//
+	// 创建独立进程组本身不会在父进程退出时自动终止该进程组。
 	NewProcessGroup bool
 }
 
