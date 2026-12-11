@@ -2,6 +2,6 @@
 
 package xpower
 
-func executePlatform(opts Options) error {
+func executePlatform(opts Option) error {
 	return ErrUnsupported
 }

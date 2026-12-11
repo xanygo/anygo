@@ -33,11 +33,7 @@ func Configure(cmd *exec.Cmd, opts Option) error {
 // KillWithParent 在不同平台通过各自的操作系统机制实现。
 // 如果启动后无法完成平台关联，会尝试终止并回收刚启动的子进程。
 func Start(cmd *exec.Cmd, opts Option) error {
-	if cmd == nil {
-		return errors.New("process: nil exec.Cmd")
-	}
-
-	if err := configure(cmd, opts); err != nil {
+	if err := Configure(cmd, opts); err != nil {
 		return err
 	}
 

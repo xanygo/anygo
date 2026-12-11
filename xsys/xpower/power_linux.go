@@ -7,7 +7,7 @@ import (
 	"os/exec"
 )
 
-func executePlatform(opts Options) error {
+func executePlatform(opts Option) error {
 	var args []string
 
 	switch opts.Action {
