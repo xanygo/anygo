@@ -6,8 +6,33 @@ package xio
 
 import (
 	"bufio"
+	"io"
 	"time"
 )
+
+var _ io.WriteCloser = WriteFunc(nil)
+
+type WriteFunc func(p []byte) (n int, err error)
+
+func (w WriteFunc) Write(p []byte) (n int, err error) {
+	return w(p)
+}
+
+func (w WriteFunc) Close() error {
+	return nil
+}
+
+var _ io.ReadCloser = ReadFunc(nil)
+
+type ReadFunc func(p []byte) (n int, err error)
+
+func (r ReadFunc) Read(p []byte) (n int, err error) {
+	return r(p)
+}
+
+func (r ReadFunc) Close() error {
+	return nil
+}
 
 var _ StringReader = (*bufio.Reader)(nil)
 
