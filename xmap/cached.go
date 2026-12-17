@@ -10,12 +10,15 @@ import (
 
 // Cached 使用 map 存储的，并发安全的缓存。
 // 适用于 key有限，而且是可枚举的情况，缓存总是有效。
-type Cached[K comparable, v any] struct {
-	db  map[K]v
+type Cached[K comparable, V any] struct {
+	db  map[K]V
 	mux sync.Mutex
 
 	// New 必填，生成新值的方法
-	New func(key K) v
+	New func(key K) V
+
+	// Destroy 可选，Delete 和 Clear 时执行
+	Destroy func(V)
 }
 
 func (c *Cached[K, V]) Get(key K) V {
@@ -42,8 +45,17 @@ func (c *Cached[K, V]) Delete(keys ...K) {
 	if len(c.db) == 0 {
 		return
 	}
-	for _, key := range keys {
-		delete(c.db, key)
+	if c.Destroy == nil {
+		for _, key := range keys {
+			delete(c.db, key)
+		}
+	} else {
+		for _, key := range keys {
+			if old, has := c.db[key]; has {
+				delete(c.db, key)
+				c.Destroy(old)
+			}
+		}
 	}
 }
 
@@ -56,5 +68,10 @@ func (c *Cached[K, V]) Count() int {
 func (c *Cached[K, V]) Clear() {
 	c.mux.Lock()
 	defer c.mux.Unlock()
+	if c.Destroy != nil {
+		for _, v := range c.db {
+			c.Destroy(v)
+		}
+	}
 	c.db = nil
 }

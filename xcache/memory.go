@@ -71,6 +71,8 @@ type LRU[K comparable, V any] struct {
 	list     *list.List
 	mux      *sync.Mutex
 
+	destroy func(V) // 可选
+
 	readCnt   atomic.Uint64
 	writeCnt  atomic.Uint64
 	deleteCnt atomic.Uint64
@@ -92,6 +94,11 @@ func (lru *LRU[K, V]) Init(param map[string]any) error {
 		lru.capacity = num
 	}
 	return nil
+}
+
+// SetDestroy 设置销毁对象的方法，可选
+func (lru *LRU[K, V]) SetDestroy(destroy func(V)) {
+	lru.destroy = destroy
 }
 
 func (lru *LRU[K, V]) IsMemory() bool {
@@ -128,6 +135,9 @@ func (lru *LRU[K, V]) TTL(ctx context.Context, key K) (time.Duration, error) {
 	if val.Expired() {
 		lru.list.Remove(el)
 		delete(lru.data, key)
+		if lru.destroy != nil {
+			lru.destroy(val.Data)
+		}
 		return 0, nil
 	}
 	lru.hitCnt.Add(1)
@@ -149,6 +159,9 @@ func (lru *LRU[K, V]) Expire(ctx context.Context, key K, life time.Duration) err
 	if val.Expired() {
 		lru.list.Remove(el)
 		delete(lru.data, key)
+		if lru.destroy != nil {
+			lru.destroy(val.Data)
+		}
 		return xerror.NotFound
 	}
 	val.ExpireAt = time.Now().Add(life)
@@ -182,6 +195,9 @@ func (lru *LRU[K, V]) getLocked(key K) (v V, rr error) {
 	if val.Expired() {
 		lru.list.Remove(el)
 		delete(lru.data, key)
+		if lru.destroy != nil {
+			lru.destroy(val.Data)
+		}
 		return v, xerror.NotFound
 	}
 	lru.hitCnt.Add(1)
@@ -227,6 +243,10 @@ func (lru *LRU[K, V]) doSet(key K, value V, ttl time.Duration) {
 	defer lru.mux.Unlock()
 	el, has := lru.data[key]
 	if has {
+		if lru.destroy != nil {
+			old := el.Value.(*MemValue[K, V])
+			lru.destroy(old.Data)
+		}
 		el.Value = cacheVal
 		lru.list.MoveToFront(el)
 		return
@@ -253,6 +273,9 @@ func (lru *LRU[K, V]) weedOut() {
 	}
 	v := el.Value.(*MemValue[K, V])
 	delete(lru.data, v.Key)
+	if lru.destroy != nil {
+		lru.destroy(v.Data)
+	}
 	lru.list.Remove(el)
 }
 
@@ -275,6 +298,10 @@ func (lru *LRU[K, V]) DeleteNoCtx(keys ...K) {
 			continue
 		}
 		delete(lru.data, key)
+		if lru.destroy != nil {
+			v := el.Value.(*MemValue[K, V])
+			lru.destroy(v.Data)
+		}
 		lru.list.Remove(el)
 	}
 }
@@ -282,10 +309,18 @@ func (lru *LRU[K, V]) DeleteNoCtx(keys ...K) {
 // Clear 重置、清空所有缓存
 func (lru *LRU[K, V]) Clear() {
 	lru.mux.Lock()
+	defer lru.mux.Unlock()
+
+	if lru.destroy != nil {
+		for el := lru.list.Front(); el != nil; el = el.Next() {
+			val := el.Value.(*MemValue[K, V])
+			lru.destroy(val.Data)
+		}
+	}
+
 	clear(lru.data)
 	lru.data = make(map[K]*list.Element, lru.capacity)
 	lru.list = list.New()
-	lru.mux.Unlock()
 }
 
 func (lru *LRU[K, V]) Keys() []K {
@@ -326,6 +361,9 @@ func (lru *LRU[K, V]) RangeLocked(fn func(item *MemValue[K, V]) (remove bool, go
 		remove, goon := fn(kv)
 		if remove {
 			delete(lru.data, kv.Key)
+			if lru.destroy != nil {
+				lru.destroy(kv.Data)
+			}
 			lru.list.Remove(e)
 			lru.deleteCnt.Add(1)
 		}
@@ -384,6 +422,8 @@ type MemoryXIFO[K comparable, V any] struct {
 	mux      *sync.Mutex
 	fifo     bool // 当为 true 时，是 FIFO，为 false 时是 LIFO/FILO
 
+	destroy func(V) // 可选
+
 	readCnt   atomic.Uint64
 	writeCnt  atomic.Uint64
 	deleteCnt atomic.Uint64
@@ -405,6 +445,11 @@ func (m *MemoryXIFO[K, V]) Init(param map[string]any) error {
 		m.capacity = num
 	}
 	return nil
+}
+
+// SetDestroy 设置销毁对象的方法，可选
+func (m *MemoryXIFO[K, V]) SetDestroy(destroy func(V)) {
+	m.destroy = destroy
 }
 
 func (m *MemoryXIFO[K, V]) IsMemory() bool {
@@ -439,6 +484,9 @@ func (m *MemoryXIFO[K, V]) TTL(ctx context.Context, key K) (time.Duration, error
 	val := el.Value.(*MemValue[K, V])
 	if val.Expired() {
 		m.list.Remove(el)
+		if m.destroy != nil {
+			m.destroy(val.Data)
+		}
 		delete(m.data, key)
 		return 0, nil
 	}
@@ -459,6 +507,9 @@ func (m *MemoryXIFO[K, V]) Expire(ctx context.Context, key K, life time.Duration
 	}
 	val := el.Value.(*MemValue[K, V])
 	if val.Expired() {
+		if m.destroy != nil {
+			m.destroy(val.Data)
+		}
 		m.list.Remove(el)
 		delete(m.data, key)
 		return xerror.NotFound
@@ -491,6 +542,9 @@ func (m *MemoryXIFO[K, V]) getLocked(key K) (v V, rr error) {
 	}
 	val := el.Value.(*MemValue[K, V])
 	if val.Expired() {
+		if m.destroy != nil {
+			m.destroy(val.Data)
+		}
 		m.list.Remove(el)
 		delete(m.data, key)
 		return v, xerror.NotFound
@@ -521,6 +575,10 @@ func (m *MemoryXIFO[K, V]) doSet(key K, value V, ttl time.Duration) {
 	defer m.mux.Unlock()
 	el, has := m.data[key]
 	if has {
+		if m.destroy != nil {
+			old := el.Value.(*MemValue[K, V])
+			m.destroy(old.Data)
+		}
 		el.Value = cacheVal
 		return
 	}
@@ -542,6 +600,9 @@ func (m *MemoryXIFO[K, V]) weedOut() {
 		return
 	}
 	v := el.Value.(*MemValue[K, V])
+	if m.destroy != nil {
+		m.destroy(v.Data)
+	}
 	delete(m.data, v.Key)
 	m.list.Remove(el)
 }
@@ -563,6 +624,10 @@ func (m *MemoryXIFO[K, V]) DeleteNoCtx(keys ...K) {
 		el, has := m.data[key]
 		if !has {
 			continue
+		}
+		if m.destroy != nil {
+			v := el.Value.(*MemValue[K, V])
+			m.destroy(v.Data)
 		}
 		delete(m.data, key)
 		m.list.Remove(el)
@@ -596,10 +661,18 @@ func (m *MemoryXIFO[K, V]) MGet(_ context.Context, keys ...K) (map[K]V, error) {
 // Clear 重置、清空所有缓存
 func (m *MemoryXIFO[K, V]) Clear() {
 	m.mux.Lock()
+	defer m.mux.Unlock()
+
+	if m.destroy != nil {
+		for el := m.list.Front(); el != nil; el = el.Next() {
+			val := el.Value.(*MemValue[K, V])
+			m.destroy(val.Data)
+		}
+	}
+
 	clear(m.data)
 	m.data = make(map[K]*list.Element, m.capacity)
 	m.list = list.New()
-	m.mux.Unlock()
 }
 
 func (m *MemoryXIFO[K, V]) Keys() []K {
@@ -650,6 +723,9 @@ func (m *MemoryXIFO[K, V]) RangeLocked(fn func(item *MemValue[K, V]) (remove boo
 		kv := e.Value.(*MemValue[K, V])
 		remove, goon := fn(kv)
 		if remove {
+			if m.destroy != nil {
+				m.destroy(kv.Data)
+			}
 			delete(m.data, kv.Key)
 			m.list.Remove(e)
 			m.deleteCnt.Add(1)

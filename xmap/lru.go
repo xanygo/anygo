@@ -28,6 +28,12 @@ type LRU[K comparable, V any] struct {
 	data     map[K]*list.Element
 	list     *list.List
 	mux      *sync.Mutex
+	destroy  func(V) // 可选
+}
+
+// SetDestroy 设置销毁对象的方法，可选
+func (lru *LRU[K, V]) SetDestroy(destroy func(V)) {
+	lru.destroy = destroy
 }
 
 func (lru *LRU[K, V]) Get(key K) (v V, ok bool) {
@@ -81,6 +87,9 @@ func (lru *LRU[K, V]) weedOut() {
 	v := el.Value.(*lruValue[K, V])
 	delete(lru.data, v.Key)
 	lru.list.Remove(el)
+	if lru.destroy != nil {
+		lru.destroy(v.Data)
+	}
 }
 
 func (lru *LRU[K, V]) Delete(keys ...K) {
@@ -95,6 +104,10 @@ func (lru *LRU[K, V]) Delete(keys ...K) {
 			continue
 		}
 		delete(lru.data, key)
+		if lru.destroy != nil {
+			v := el.Value.(*lruValue[K, V])
+			lru.destroy(v.Data)
+		}
 		lru.list.Remove(el)
 	}
 }
@@ -102,10 +115,17 @@ func (lru *LRU[K, V]) Delete(keys ...K) {
 // Clear 重置、清空所有缓存
 func (lru *LRU[K, V]) Clear() {
 	lru.mux.Lock()
+	defer lru.mux.Unlock()
+
+	if lru.destroy != nil {
+		for el := lru.list.Front(); el != nil; el = el.Next() {
+			val := el.Value.(*lruValue[K, V])
+			lru.destroy(val.Data)
+		}
+	}
 	clear(lru.data)
 	lru.data = make(map[K]*list.Element, lru.capacity)
 	lru.list = list.New()
-	lru.mux.Unlock()
 }
 
 // Keys 返回所有的 key，已按照使用时间排序，最近使用的排在前面
