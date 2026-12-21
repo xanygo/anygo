@@ -3,6 +3,7 @@
 package xpower
 
 import (
+	"fmt"
 	"os"
 	"os/exec"
 )
@@ -29,16 +30,12 @@ func executePlatform(opts Option) error {
 	case ActionLogout:
 		user := os.Getenv("USER")
 		if user == "" {
-			return ErrUnsupported
+			return fmt.Errorf("%w, env.USER is empty", ErrUnsupported)
 		}
 		return exec.Command("loginctl", "terminate-user", user).Run()
 
 	default:
-		return ErrUnsupported
-	}
-
-	if opts.Force {
-		return ErrUnsupported
+		return fmt.Errorf("opts=%v, %w", opts, ErrUnsupported)
 	}
 
 	return exec.Command("systemctl", args...).Run()

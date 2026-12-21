@@ -3,6 +3,7 @@
 package xpower
 
 import (
+	"fmt"
 	"os/exec"
 	"syscall"
 )
@@ -33,7 +34,7 @@ func executePlatform(opts Option) error {
 		).Run()
 
 	default:
-		return ErrUnsupported
+		return fmt.Errorf("opts=%v, %w", opts, ErrUnsupported)
 	}
 
 	if opts.Force && (opts.Action == ActionShutdown ||

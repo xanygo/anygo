@@ -2,7 +2,10 @@
 
 package xpower
 
-import "os/exec"
+import (
+	"fmt"
+	"os/exec"
+)
 
 func executePlatform(opts Option) error {
 	var script string
@@ -27,14 +30,10 @@ func executePlatform(opts Option) error {
 		script = `tell application "System Events" to log out`
 
 	case ActionHibernate:
-		return ErrUnsupported
+		return exec.Command("pmset", "sleepnow").Run()
 
 	default:
-		return ErrUnsupported
-	}
-
-	if opts.Force {
-		return ErrUnsupported
+		return fmt.Errorf("opts=%v, %w", opts, ErrUnsupported)
 	}
 
 	return exec.Command("osascript", "-e", script).Run()
