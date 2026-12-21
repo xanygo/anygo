@@ -11,4 +11,7 @@ var (
 	ErrSkipAll = fmt.Errorf("%w skip all", ErrBreak) // 跳过所有数据
 )
 
-var ErrInvalidType = errors.New("invalid type") // 错误的数据类型
+var (
+	ErrInvalidType = errors.New("invalid data type") // 错误的数据类型
+	ErrUnSupport   = errors.New("operation not supported")
+)

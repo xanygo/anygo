@@ -43,6 +43,7 @@ var (
 var (
 	ErrInvalidType    = zerror.ErrInvalidType                 // 错误的数据类型
 	ErrAlreadyRunning = errors.New("task is already running") // 错误：任务已在运行中
+	ErrUnSupport      = zerror.ErrUnSupport                   // 不支持的操作
 )
 
 // IsNotFound 判断是否资源不存在错误

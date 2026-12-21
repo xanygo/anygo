@@ -5,8 +5,6 @@ import (
 	"os/exec"
 )
 
-var ErrUnsupported = errors.New("process: feature not supported")
-
 type Option struct {
 	// HideWindow 控制是否隐藏子进程的控制台窗口。
 	//

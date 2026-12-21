@@ -4,6 +4,8 @@ package xdesktop
 
 import (
 	"errors"
+
+	"github.com/xanygo/anygo/xerror"
 )
 
 // 其他情况，如 android，需要通过桥接接口，由应用来注入
@@ -52,4 +54,16 @@ func openURL(url string) error {
 		return ErrNotRegistered
 	}
 	return otherOpener(KindURL, url)
+}
+
+func (a Autostart) isEnabled() (bool, error) {
+	return false, xerror.ErrUnSupport
+}
+
+func (a Autostart) enable() error {
+	return xerror.ErrUnSupport
+}
+
+func (a Autostart) disable() error {
+	return xerror.ErrUnSupport
 }

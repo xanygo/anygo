@@ -15,12 +15,16 @@ import (
 	"github.com/xanygo/anygo/xcache"
 	"github.com/xanygo/anygo/xhttp"
 	"github.com/xanygo/anygo/xhttp/xhandler"
+	"github.com/xanygo/anygo/xsys/xdesktop"
 )
 
 var listen = flag.String("l", "127.0.0.1:8080", "listen address")
 
+var setAutoStart = flag.String("auto", "", "set auto start, value=is|set|delete")
+
 func main() {
 	flag.Parse()
+	onAutoValue(*setAutoStart)
 
 	router := xhttp.NewRouter()
 
@@ -54,4 +58,21 @@ func main() {
 	anygo.Must(err)
 	err = ser.Serve(l)
 	log.Println("Server exit:", err)
+}
+
+func onAutoValue(action string) {
+	as := xdesktop.Autostart{
+		Name: "demo-http-handlers",
+	}
+	switch action {
+	case "is":
+		value, err := as.IsEnabled()
+		log.Println("Autostart.IsEnabled=", value, err)
+	case "set":
+		err := as.Enable()
+		log.Println("Autostart.Enable=", err)
+	case "delete":
+		err := as.Disable()
+		log.Println("Autostart.Disable=", err)
+	}
 }

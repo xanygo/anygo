@@ -2,8 +2,6 @@ package xdesktop
 
 import "errors"
 
-var ErrNotSupported = errors.New("desktop: operation not supported")
-
 var ErrEmptyTarget = errors.New("desktop: empty target")
 
 // Open 使用系统默认关联程序打开文件、目录或 URL。

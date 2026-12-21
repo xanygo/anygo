@@ -2,12 +2,16 @@
 
 package xprocess
 
-import "os/exec"
+import (
+	"os/exec"
+
+	"github.com/xanygo/anygo/xerror"
+)
 
 func configure(cmd *exec.Cmd, opts Option) error {
-	return ErrUnsupported
+	return xerror.ErrNotSupported
 }
 
 func attachKillWithParent(cmd *exec.Cmd) error {
-	return ErrUnsupported
+	return xerror.ErrNotSupported
 }

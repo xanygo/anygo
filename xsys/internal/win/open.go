@@ -1,6 +1,6 @@
 //go:build windows
 
-package xdesktop
+package win
 
 import (
 	"fmt"
@@ -15,7 +15,7 @@ var (
 
 const swShowNormal = 1
 
-func shellExecute(target string) error {
+func ShellExecuteOpen(target string) error {
 	if err := shell32.Load(); err != nil {
 		return fmt.Errorf("load shell32: %w", err)
 	}
@@ -40,20 +40,4 @@ func shellExecute(target string) error {
 	}
 
 	return nil
-}
-
-func open(target string) error {
-	return shellExecute(target)
-}
-
-func openFile(path string) error {
-	return shellExecute(path)
-}
-
-func openDir(path string) error {
-	return shellExecute(path)
-}
-
-func openURL(url string) error {
-	return shellExecute(url)
 }
