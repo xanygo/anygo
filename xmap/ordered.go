@@ -361,7 +361,7 @@ func (s *OrderedSync[K, V]) Clone() *OrderedSync[K, V] {
 	}
 }
 
-func (s *OrderedSync[K, V]) LoadOrStore(key K, v V) (actual any, loaded bool) {
+func (s *OrderedSync[K, V]) LoadOrStore(key K, v V) (actual V, loaded bool) {
 	s.mux.Lock()
 	defer s.mux.Unlock()
 	if s.db == nil {
